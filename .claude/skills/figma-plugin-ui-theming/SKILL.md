@@ -58,15 +58,43 @@ pressed, disabled, selected). Compose the name from those parts.
 
 ## Components in this template
 
-This template **vendors a tiny set of components** in `src/ui/components/` (`Button`,
-`Input`) styled with the variables above — because the React Figma component libraries
-are either empty stubs (`figma-kit`) or abandoned (`figma-ui-kit`, `react-figma-ui`).
-Extend this local set rather than adding a dead dependency.
+This template **vendors a tiny set of components** in `src/ui/components/` (`Button`, `Input`) styled with the variables above, so it carries no UI dependency. Extend this local set for simple UIs.
 
-If you want a richer, maintained set today, the only healthy option is
-`@create-figma-plugin/ui` — but it is **Preact**, so adopting it means aliasing
-`react`→`preact/compat` in `vite.config.ts`. Weigh that against keeping the React-native
-vendored set.
+## Component libraries
+
+Checked in November 2026. This space is moving, so confirm the status of anything below before relying on it.
+
+- **PropsKit** is Figma's own `fig-*` kit, and [it can only be used with generative plugins](https://help.figma.com/hc/en-us/articles/41306719221143-PropsKit-component-playground). In July 2026 [Figma staff said](https://forum.figma.com/ask-the-community-7/will-classic-plugins-be-able-to-use-propkit-and-the-new-generative-plugin-apis-55286) it's planned for classic plugins "in the coming months". Check the [plugin updates](https://developers.figma.com/docs/plugins/updates/) page before choosing anything else.
+- **[`figma-kit`](https://github.com/tigranpetrossian/figma-kit)** is the closest fit for this template: React components on Base UI, MIT licensed, typed, and styled with the same `--figma-color-*` variables. It's still in beta, warns of breaking changes before its final release, and has no written docs yet.
+- **[FigUI3](https://github.com/rogie/figui3)** (`@rogieking/figui3`) is a framework-agnostic web component library from PropsKit's author, with the same `fig-*` element names. It has stable releases, but it needs more setup in React, and part of it isn't MIT licensed.
+- **`@create-figma-plugin/ui`** is Preact, so it needs a `react`→`preact/compat` alias in `vite.config.ts`.
+
+### Using `figma-kit`
+
+Install the `beta` tag, because `latest` is still an empty `0.0.0`, along with its `@base-ui/react` peer. Pin an exact version while it's in beta. Import `figma-kit/styles.css` once in `src/ui/main.tsx`, then import components by name. `Button` and `Input` replace the vendored pair directly, apart from `variant="brand"` becoming `variant="primary"`.
+
+Importing just those two took this template's `dist/index.html` from 233 KB to 635 KB (72 KB to 189 KB gzipped), and the UI is inlined into one file. Controls look unstyled in a plain browser tab, because Figma is what injects the variables. `figma-kit/figma-development-theme.css` provides them outside Figma.
+
+### Using FigUI3
+
+**Check the license first.** The core (`fig.js`, `fig-layer.js` and their CSS) is MIT, but `fig-editor` and `fig-lab` are PolyForm Shield, a non-compete license that isn't open source. `fig-select` and the full fill picker live in `fig-editor`, so importing them brings that license into the plugin. Import only the core unless the user has read those terms and accepted them.
+
+**Check the size.** The UI is inlined into one file, and adopting the core took this template's `dist/index.html` from 233 KB to 830 KB (72 KB to 208 KB gzipped).
+
+Register the elements before the first render. The dynamic import stops the bundler from dropping them as unused:
+
+```tsx
+import "@rogieking/figui3/fig.css";
+
+const bootstrap = async (): Promise<void> => {
+  await import("@rogieking/figui3/fig.js");
+  createRoot(container).render(<App />);
+};
+
+void bootstrap();
+```
+
+The package ships no type declarations, so add `declare module "@rogieking/figui3/fig.js";` and JSX types for the tags you use ([upstream example](https://github.com/rogie/figui3/blob/main/skills/figui3/react.md)). React's `onChange` fires on these elements, but it types `currentTarget` as a plain `HTMLElement`, so reading `.value` needs a cast.
 
 ## Tips
 

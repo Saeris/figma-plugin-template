@@ -45,7 +45,7 @@ const isEnvelope = (value: unknown): value is Envelope =>
   typeof value === "object" &&
   value !== null &&
   "kind" in value &&
-  typeof (value as { kind: unknown }).kind === "string";
+  typeof value.kind === "string";
 
 /**
  * The transport pair built over a {@link Channel}: `request` performs a typed

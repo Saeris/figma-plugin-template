@@ -43,6 +43,8 @@ creates rectangles and shows your live selection count.
 > First time using this template? Click **“Use this template”** on GitHub to create
 > your own repo, then clone it.
 
+> **Classic or generative?** This template builds a classic plugin, which suits you if you want full control of the code and UI, need to call third-party APIs, or want to sell the plugin. If you don't need those, [Figma's generative plugins](https://help.figma.com/hc/en-us/articles/41407987481879) are built by prompting its agent, with no local setup.
+
 ## 🧭 Architecture in 30 seconds
 
 A plugin is **two isolated contexts** that share no runtime — only a message channel:
@@ -102,10 +104,11 @@ Then enable **Plugins → Development → Hot reload plugin** in Figma.
 ```
 src/
   main/        sandbox entry (figma global, no DOM)  → dist/code.js
+    __tests__/  code.spec.ts — the sandbox against a fake figma global
   ui/          React UI + vendored components        → dist/index.html
     components/ Figma-CSS-var styled Button, Input
   ipc/         the typed bridge (contract, transport, bridge, signals, react)
-  __tests__/   contract.spec.ts — the bridge's behavior is the tested logic
+  __tests__/   contract.spec.ts — the bridge's guarantees
 figma.manifest.ts   single manifest source → scripts/manifest.mjs → dist/manifest.json
 vite.config.ts      one mode-branched config + run.tasks
 ```
@@ -124,17 +127,17 @@ vp test         # run Vitest
 > `vp build` runs a single raw Vite pass. Build/dev are defined as `run.tasks` in
 > `vite.config.ts`, which is the only place Vite+ lets you override them.
 
+## 🧪 Testing
+
+Figma has no headless runtime or test API, so plugins can't be tested against real Figma in CI. Vitest covers everything that can run without it: `contract.spec.ts` proves the bridge's guarantees, and `code.spec.ts` runs the real sandbox entry against a small fake `figma` global. A fake only proves your logic against your idea of the Plugin API, so still try changes in Figma.
+
 ## 🎨 Theming & UI components
 
 Style with Figma's `--figma-color-*` variables (enabled via `showUI({ themeColors:
 true })`) so the UI tracks the user's light/dark theme automatically — see the
 `figma-plugin-ui-theming` skill.
 
-This template **vendors** a tiny `Button`/`Input` set in `src/ui/components/` rather
-than depending on a package: the React Figma component libraries are either empty stubs
-(`figma-kit`) or abandoned (`figma-ui-kit`, `react-figma-ui`). The only maintained
-option is [`@create-figma-plugin/ui`][cfp], but it is Preact (would require a
-`react`→`preact/compat` alias). Extend the local set, or swap one in deliberately.
+This template **vendors** a tiny `Button`/`Input` set in `src/ui/components/` rather than depending on a package. Extend the local set, or swap one in deliberately: Figma's own [PropsKit][propskit] is limited to generative plugins for now, while [`figma-kit`][figma-kit] (React, in beta) and [FigUI3][figui3] (web components, split license) both work in classic plugins today, at a real size cost. The `figma-plugin-ui-theming` skill compares the options.
 
 ## 📦 Publishing
 
@@ -176,6 +179,8 @@ Released under the [MIT license][license] © [Drake Costa][personal-website].
 [ci]: https://github.com/Saeris/figma-plugin-template/actions/workflows/ci.yml
 [viteplus]: https://viteplus.dev/
 [signals]: https://github.com/tc39/proposal-signals
-[cfp]: https://yuanqing.github.io/create-figma-plugin/
+[propskit]: https://help.figma.com/hc/en-us/articles/41306719221143-PropsKit-component-playground
+[figma-kit]: https://github.com/tigranpetrossian/figma-kit
+[figui3]: https://github.com/rogie/figui3
 [license]: ./LICENSE.md
 [personal-website]: https://saeris.gg

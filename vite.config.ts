@@ -2,6 +2,7 @@ import { defineConfig } from "vite-plus";
 import react from "@vitejs/plugin-react";
 import { viteSingleFile } from "vite-plugin-singlefile";
 import { lint, fmt, mergeLint } from "@saeris/configs";
+import manifest from "./package.json" with { type: "json" };
 
 /**
  * `@saeris/configs` enables both `promise-function-async` (force `async` on any
@@ -33,8 +34,7 @@ export default defineConfig(({ mode }) => {
     fmt,
     // Tests cover the environment-agnostic IPC core; node env, no DOM/figma.
     test: {
-      name: "figma-plugin-template",
-      globals: true,
+      name: manifest.name,
       include: ["src/**/*.{test,spec}.{ts,tsx}"],
       exclude: ["**/node_modules/**", "**/dist/**"],
       environment: "node",
@@ -45,21 +45,30 @@ export default defineConfig(({ mode }) => {
       tasks: {
         // Defined so `build` can `dependsOn` it (dependsOn references tasks, not
         // bare commands). Lints before producing release artifacts.
-        lint: { command: "vp lint", input: ["src/**", "vite.config.ts"] },
+        lint: {
+          command: "vp lint",
+          cache: { input: ["src/**", "vite.config.ts"] }
+        },
         "build:main": {
           command: "vp build --mode main",
-          input: ["src/main/**", "src/ipc/**", "vite.config.ts"],
-          output: ["dist/code.js"]
+          cache: {
+            input: ["src/main/**", "src/ipc/**", "vite.config.ts"],
+            output: ["dist/code.js"]
+          }
         },
         "build:ui": {
           command: "vp build --mode ui",
-          input: ["src/ui/**", "src/ipc/**", "vite.config.ts"],
-          output: ["dist/index.html"]
+          cache: {
+            input: ["src/ui/**", "src/ipc/**", "vite.config.ts"],
+            output: ["dist/index.html"]
+          }
         },
         manifest: {
           command: "node ./scripts/manifest.mjs",
-          input: ["figma.manifest.ts", "scripts/manifest.mjs"],
-          output: ["dist/manifest.json"]
+          cache: {
+            input: ["figma.manifest.ts", "scripts/manifest.mjs"],
+            output: ["dist/manifest.json"]
+          }
         },
         // The orchestrated production build: both passes + manifest, in order.
         build: {
@@ -69,10 +78,14 @@ export default defineConfig(({ mode }) => {
         // Dev loop: rebuild the sandbox on change + serve the UI with HMR.
         // No true HMR for the sandbox (Figma re-runs the plugin on rebuild via its
         // hot-reload toggle); the UI gets real Vite HMR in a browser tab.
-        dev: {
-          command: ["vp build --mode main --watch", "vp dev --mode ui"],
+        // Neither command exits, and a `command` array runs in sequence, so `--parallel` is what starts them together.
+        "dev:main": { command: "vp build --mode main --watch", cache: false },
+        "dev:ui": {
+          command: "vp dev --mode ui",
+          dependsOn: ["dev:main"],
           cache: false
-        }
+        },
+        dev: { command: "vp run --parallel dev:ui", cache: false }
       }
     }
   };
@@ -90,10 +103,6 @@ export default defineConfig(({ mode }) => {
           formats: ["iife"],
           name: "figmaPluginMain",
           fileName: (): string => "code.js"
-        },
-        rollupOptions: {
-          // The sandbox has no module system at runtime; bundle everything.
-          output: { inlineDynamicImports: true }
         }
       }
     };
@@ -111,8 +120,7 @@ export default defineConfig(({ mode }) => {
         cssCodeSplit: false,
         // Inline everything: Figma's `ui` is a single HTML file.
         assetsInlineLimit: 100_000_000,
-        chunkSizeWarningLimit: 100_000_000,
-        rollupOptions: { output: { inlineDynamicImports: true } }
+        chunkSizeWarningLimit: 100_000_000
       }
     };
   }

@@ -1,12 +1,7 @@
 /**
- * A minimal Figma-styled button. Vendored locally rather than pulled from a
- * package: the React Figma UI libraries are all stale or empty stubs, and the one
- * healthy option (`@create-figma-plugin/ui`) is Preact. Styling uses Figma's
- * `--figma-color-*` variables (injected by `showUI({ themeColors: true })`), so it
- * tracks the user's light/dark theme automatically.
+ * A minimal Figma-styled button, vendored so the template carries no UI dependency. Styling uses Figma's `--figma-color-*` variables (injected by `showUI({ themeColors: true })`), so it tracks the user's light/dark theme automatically.
  *
- * This is intentionally tiny — a seed for a future React-Aria-based component
- * library, not a full design system. Swap it out when that library exists.
+ * This is intentionally tiny, not a full design system. The `figma-plugin-ui-theming` skill compares the component libraries you could swap it for.
  */
 
 import type { ButtonHTMLAttributes, JSX } from "react";

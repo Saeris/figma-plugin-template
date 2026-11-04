@@ -36,46 +36,72 @@ Use me for: classification, drafting, summarization, extraction.
 Do NOT use me for: routing, retries, deterministic transforms.
 If code can answer, code answers.
 
-## Rule 6 — Token budgets are not advisory
-
-Per-task: 4,000 tokens. Per-session: 30,000 tokens.
-If approaching budget, summarize and start fresh.
-Surface the breach. Do not silently overrun.
-
-## Rule 7 — Surface conflicts, don't average them
+## Rule 6 — Surface conflicts, don't average them
 
 If two patterns contradict, pick one (more recent / more tested).
 Explain why. Flag the other for cleanup.
 Don't blend conflicting patterns.
 
-## Rule 8 — Read before you write
+## Rule 7 — Read before you write
 
 Before adding code, read exports, immediate callers, shared utilities.
 "Looks orthogonal" is dangerous. If unsure why code is structured a way, ask.
 
-## Rule 9 — Tests verify intent, not just behavior
+## Rule 8 — Tests verify intent, not just behavior
 
 Tests must encode WHY behavior matters, not just WHAT it does.
 A test that can't fail when business logic changes is wrong.
 
-## Rule 10 — Checkpoint after every significant step
+## Rule 9 — Checkpoint after every significant step
 
 Summarize what was done, what's verified, what's left.
 Don't continue from a state you can't describe back.
 If you lose track, stop and restate.
 
-## Rule 11 — Match the codebase's conventions, even if you disagree
+## Rule 10 — Match the codebase's conventions, even if you disagree
 
 Conformance > taste inside the codebase.
 If you genuinely think a convention is harmful, surface it. Don't fork silently.
 
-## Rule 12 — Fail loud
+## Rule 11 — Fail loud
 
 "Completed" is wrong if anything was skipped silently.
 "Tests pass" is wrong if any were skipped.
 Default to surfacing uncertainty, not hiding it.
 
+## Rule 12 — Soft-wrap markdown-format prose
+
+Do not hard-wrap lines in markdown-format text: markdown files, code comments, and commit/PR messages. Write each paragraph as a single soft-wrapped line and let the editor wrap it. Hard line breaks belong only where they are semantic (list items, headings, code blocks).
+
 <!--GENERAL RULES END-->
+
+<!--FIRST-TIME SETUP START-->
+
+# First-Time Setup
+
+This repo is a GitHub template. If `name` in `package.json` is still `figma-plugin-template` and the repo is not `Saeris/figma-plugin-template`, this is a fresh clone: offer to walk the user through these steps before starting other work. Delete this section once setup is finished.
+
+## 1. Rename the project
+
+Ask the user for the plugin name, a description, and the owner details, then replace the placeholders:
+
+- `package.json`: `name`, `description`, `keywords`, `homepage`, `repository`, `author`
+- `figma.manifest.ts`: `name`, which is what users see in Figma's menus
+- `src/ui/index.html`: `<title>`
+- `README.md`: title, tagline, CI badge links, and the license line
+- `LICENSE.md` (copyright holder) and `.github/FUNDING.yml`
+
+Then search the repo for `figma-plugin-template`, `Figma Plugin Template`, `Saeris`, and `Drake Costa` to confirm nothing was missed. `SPEC.md` is this template's decision log, so ask the user whether to keep it. Keep the `Saeris` matches for the `@saeris/configs` package, which is a real dependency.
+
+## 2. Declare what the plugin needs
+
+In `figma.manifest.ts`, set `editorType` to the editors the plugin supports, and list every domain it fetches in `networkAccess.allowedDomains`, with a `reasoning` string. Leave `documentAccess` as it is, because Figma requires it for new plugins. Replace the demo surface in `src/ipc/contract.ts`, `src/main/code.ts`, and `src/ui/App.tsx`, along with `src/main/__tests__/code.spec.ts`, which tests that demo.
+
+## 3. Publish from the desktop app
+
+There is no publish API, so the user does this themselves in the Figma desktop app, and `figma.manifest.ts` keeps its placeholder `id` until then. After the first publish, copy the `id` Figma assigns back into `figma.manifest.ts`. The `figma-plugin-publishing` skill covers the steps.
+
+<!--FIRST-TIME SETUP END-->
 
 <!--FIGMA PLUGIN TEMPLATE START-->
 
@@ -108,17 +134,28 @@ Types flow end-to-end from the contract — a wrong name/payload is a compile er
 - **`documentAccess: "dynamic-page"`** is set, so use the **async** `figma.*` API (`getNodeByIdAsync`, `loadAllPagesAsync`) for anything off the current page.
 - **The two type-erasure casts in `bridge.ts`/`transport`** (each marked with a documented `oxlint-disable`) are the intentional `unknown`→contract seam. If you find yourself adding `as` casts elsewhere in `src/ipc`, you're probably working around the contract instead of extending it — stop and reconsider.
 - **`using` is safe in the UI; in the sandbox** `code.ts` calls `installDisposeShim()` first, but prefer plain `const off = …; off()` there if unsure.
-- **Theme with `--figma-color-*` variables only** (no hard-coded colors); the vendored `src/ui/components/` are the seed set — extend them, don't add a dead component-lib dependency.
+- **Theme with `--figma-color-*` variables only** (no hard-coded colors); the vendored `src/ui/components/` are the seed set. Before adding a component library, read the `figma-plugin-ui-theming` skill: parts of the leading option are not MIT licensed.
 
 ## Toolchain subtleties (Vite+ `vp`)
 
 - **Build/dev are `run.tasks` in `vite.config.ts`, NOT `package.json` scripts.** Bare `vp build` runs a single raw Vite pass; the orchestrated two-pass build is **`vp run build`** (`build:main` → `build:ui` → `manifest`). Same for `vp run dev`. A task name can't exist in both `package.json` and `vite.config.ts`.
 - **One mode-branched config, not two files.** `vite.config.ts` is `defineConfig(({ mode }) => …)`: `--mode main` → `dist/code.js` (lib/IIFE), `--mode ui` → `dist/index.html` (`viteSingleFile`, everything inlined). **`vp test` runs with `mode === "test"`** — keep the test/base branch free of the UI `root`, or Vitest won't find `src/__tests__`.
 - **`dependsOn` references task names, not commands.** That's why a `lint` task exists in `run.tasks` (so `build` can depend on it).
+- **A `command` array runs in sequence, like `&&`.** A watcher in that array never lets the next command start, which is why `dev` uses `vp run --parallel`.
+- **A task's `input` and `output` go under `cache`.** Vite Task won't load the graph otherwise.
 - **Dependencies may be age gated by global package manager settings.** When bumping, pick the highest **non-quarantined** version (`vp add` fails loudly on a quarantined one — step down a patch).
 - **`@vitejs/plugin-react` needs a `vite` specifier** even though Vite+ vends Vite internally — hence `"vite": "catalog:"` in `package.json`. Don't remove it.
 - **`@saeris/configs` has a rule conflict** (`promise-function-async` vs. `require-await`) for thin promise-returning wrappers; we relaxed `require-await` via `mergeLint` in `vite.config.ts`. If a new thin async wrapper trips it, that override already covers you — don't re-fight it per-function.
 - **Run `vp check --fix` then a plain `vp check`** to confirm; the success bar is **0 errors and 0 warnings** (we resolved warnings rather than suppress them — match that).
+
+## Testing
+
+Figma has no headless runtime, no test API, and no way to start a plugin automatically, so CI can't run a plugin against real Figma. Tests cover what can run without it:
+
+- **`src/__tests__/contract.spec.ts`** proves the bridge's guarantees over a fake `Channel` pair.
+- **`src/main/__tests__/code.spec.ts`** runs the real `code.ts` against a small fake `figma` global, stubbed with `vi.stubGlobal`, and talks to it through the real bridge. Grow the fake only as far as your handlers need, and assert what the document ends up looking like rather than which API was called.
+
+A passing fake only proves your logic against your idea of the Plugin API, so still try changes in Figma. If the Figma MCP server is connected, `use_figma` runs Plugin API code in a real file, which is a quick way to check how the API behaves before encoding it in the fake. It doesn't load this plugin's bundle and isn't a CI path.
 
 ## Manifest & shipping
 
@@ -127,9 +164,7 @@ Types flow end-to-end from the contract — a wrong name/payload is a compile er
 
 ## Verify before claiming done
 
-`vp check` (0/0) · `vp test` (all green) · `vp run build` (emits
-`dist/{code.js,index.html,manifest.json}`). The IPC contract test in
-`src/__tests__/` is the load-bearing test — keep it meaningful as the contract grows.
+`vp check` (0/0) · `vp test` (all green) · `vp run build` (emits `dist/{code.js,index.html,manifest.json}`). Keep both specs meaningful as the contract and its handlers grow.
 
 <!--FIGMA PLUGIN TEMPLATE END-->
 

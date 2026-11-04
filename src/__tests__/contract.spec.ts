@@ -15,7 +15,7 @@
  * adapter in `transport.ts`, not contract logic — so it lives outside these tests.)
  */
 
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vite-plus/test";
 import { mainBridgeOver, uiBridgeOver } from "../ipc/bridge.js";
 import { asyncSignal, eventSignal, subscribe } from "../ipc/signals.js";
 import type { Channel, Envelope } from "../ipc/transport.js";
@@ -155,8 +155,8 @@ describe("asyncSignal stale-run guard", () => {
     await vi.waitFor(() => expect(deferreds).toHaveLength(2));
 
     // Resolve run #2 (the latest) first, then the stale run #1.
-    deferreds[1](222);
-    deferreds[0](111);
+    deferreds[1]?.(222);
+    deferreds[0]?.(111);
     await reloadPromise;
 
     // The latest run's value wins; the stale 111 is discarded.

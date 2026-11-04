@@ -5,7 +5,10 @@
     // The UI is a real browser iframe: full DOM, React JSX, but no `figma` global.
     "lib": ["ESNext", "DOM", "DOM.Iterable"],
     "jsx": "react-jsx",
-    "types": ["vite/client"]
+    "types": ["vite/client"],
+    // Stricter than the shared base. New code can adopt these from day one.
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true
   },
   // UI bundles the IPC core + its own channel + the React adapter, but NOT the
   // main channel (references `figma.ui`).

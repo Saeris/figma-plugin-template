@@ -16,11 +16,11 @@ jobs:
         # Active LTS and Current track the Node release calendar automatically.
         # Previous LTS is pinned; bump it once per year when a new even-numbered
         # Node major reaches LTS status.
-        node-version: ["22", "lts", "latest"]
+        node-version: ["24", "lts", "latest"]
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
-      - uses: voidzero-dev/setup-vp@v1
+      - uses: voidzero-dev/setup-vp@v1.22.0
         with:
           node-version: ${{ matrix.node-version }}
           cache: true

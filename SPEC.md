@@ -4,7 +4,7 @@
 > the way it is — the research, the constraints, and the choices behind the code now in
 > the repo (originally forked from
 > [`Saeris/library-template`](https://github.com/Saeris/library-template)). The README
-> is the human-facing intro; `CLAUDE.md` primes agents working in the repo; the
+> is the human-facing intro; `AGENTS.md` primes agents working in the repo; the
 > `.claude/skills/figma-plugin-*` skills cover task-specific depth. This file explains
 > the _why_ those don't.
 
@@ -147,7 +147,7 @@ probing `vp`** (§5.4).
 The two Figma artifacts have **mutually incompatible build settings**:
 
 - **UI** needs `viteSingleFile()`, which _globally_ mutates the build
-  (`inlineDynamicImports`, `cssCodeSplit: false`, huge `assetsInlineLimit`) and expects
+  (`codeSplitting: false`, `cssCodeSplit: false`, huge `assetsInlineLimit`) and expects
   an HTML input.
 - **Sandbox** must be a single plain JS file (no HTML, no DOM), ES2020, IIFE (lib mode).
 
@@ -163,13 +163,9 @@ export default defineConfig(({ mode }) => {
   const base = {
     lint: lintConfig,
     fmt,
-    test: {
-      /* node env, no DOM/figma */
-    },
+    test: {/* node env, no DOM/figma */},
     run: {
-      tasks: {
-        /* §5.3 */
-      }
+      tasks: {/* §5.3 */}
     }
   };
   if (mode === "main")
@@ -184,8 +180,7 @@ export default defineConfig(({ mode }) => {
           formats: ["iife"],
           name: "figmaPluginMain",
           fileName: () => "code.js"
-        },
-        rollupOptions: { output: { inlineDynamicImports: true } }
+        }
       }
     };
   if (mode === "ui")
@@ -199,8 +194,7 @@ export default defineConfig(({ mode }) => {
         target: "esnext",
         cssCodeSplit: false,
         assetsInlineLimit: 100_000_000,
-        chunkSizeWarningLimit: 100_000_000,
-        rollupOptions: { output: { inlineDynamicImports: true } }
+        chunkSizeWarningLimit: 100_000_000
       }
     };
   // any other mode (notably `vp test`, which runs mode "test"): base only — no UI root,
@@ -214,12 +208,14 @@ export default defineConfig(({ mode }) => {
 ```ts
 run: {
   tasks: {
-    lint:         { command: "vp lint", input: ["src/**", "vite.config.ts"] },
-    "build:main": { command: "vp build --mode main", input: ["src/main/**","src/ipc/**","vite.config.ts"], output: ["dist/code.js"] },
-    "build:ui":   { command: "vp build --mode ui",   input: ["src/ui/**","src/ipc/**","vite.config.ts"],   output: ["dist/index.html"] },
-    manifest:     { command: "node ./scripts/manifest.mjs", input: ["figma.manifest.ts","scripts/manifest.mjs"], output: ["dist/manifest.json"] },
+    lint:         { command: "vp lint", cache: { input: ["src/**", "vite.config.ts"] } },
+    "build:main": { command: "vp build --mode main", cache: { input: ["src/main/**","src/ipc/**","vite.config.ts"], output: ["dist/code.js"] } },
+    "build:ui":   { command: "vp build --mode ui",   cache: { input: ["src/ui/**","src/ipc/**","vite.config.ts"],   output: ["dist/index.html"] } },
+    manifest:     { command: "node ./scripts/manifest.mjs", cache: { input: ["figma.manifest.ts","scripts/manifest.mjs"], output: ["dist/manifest.json"] } },
     build:        { command: ["vp run build:main", "vp run build:ui", "vp run manifest"], dependsOn: ["lint"] },
-    dev:          { command: ["vp build --mode main --watch", "vp dev --mode ui"], cache: false },
+    "dev:main":   { command: "vp build --mode main --watch", cache: false },
+    "dev:ui":     { command: "vp dev --mode ui", dependsOn: ["dev:main"], cache: false },
+    dev:          { command: "vp run --parallel dev:ui", cache: false },
   }
 }
 ```
@@ -228,6 +224,7 @@ run: {
 - **Per-pass `input`/`output`** is a real DX win unique to the Vite+ task graph: editing
   UI code is a **cache hit on the sandbox build**, and vice-versa (confirmed: a second
   `vp run build` reports `4/4 cache hit`). Two separate config files couldn't provide this.
+- `dev` needs `--parallel` because a `command` array runs in sequence, so a watcher in it would stop the next command from ever starting.
 - `dependsOn` references **task names**, so a `lint` task exists for `build` to depend on
   (a bare command can't be a dependency target).
 - `manifest` runs `scripts/manifest.mjs`, which imports the typed `figma.manifest.ts`
@@ -299,13 +296,13 @@ DiscordKit's design.
 
 ### 6.4 Why this is the testable core
 
-The IPC contract is the one piece with **real logic worth unit-testing** (CLAUDE.md Rule
-9). `src/__tests__/contract.spec.ts` wires the two bridges through an in-memory fake
+The IPC contract is the one piece with **real logic worth unit-testing** (AGENTS.md Rule
+8). `src/__tests__/contract.spec.ts` wires the two bridges through an in-memory fake
 `Channel` pair and asserts the guarantees: a `call` resolves with the handler's typed
 reply, a throwing handler rejects the caller, unknown procedures reject, events deliver
 typed payloads, subscriptions stop on disposal, and — the subtle one — `asyncSignal`'s
 **stale-run guard** discards a slow earlier reply when a newer `reload` supersedes it.
-11 tests, all passing.
+11 tests. `src/main/__tests__/code.spec.ts` adds 5 more that run the real `code.ts` against a small fake `figma` global, through the same bridge.
 
 ### 6.5 The type-erasure seam (and a lint conflict we hit)
 
@@ -329,17 +326,28 @@ shared across repos).
 
 - **React 19 + Vite**, bundled to a single inlined `index.html` via
   `vite-plugin-singlefile`.
-- **No external Figma component library.** The intended pick, `figma-kit`, turned out to
-  be an **empty name-squat stub** (`0.0.0`, 0-byte dist, "Coming soon"); every other
-  React Figma UI lib (`figma-ui-kit`, `react-figma-ui`) is abandoned (2021–2023). The
-  only maintained option, `@create-figma-plugin/ui`, is Preact. So the template
-  **vendors a tiny set** (`Button`, `Input`) in `src/ui/components/`, styled with
-  `--figma-color-*` variables — which doubles as the seed for the future React-Aria
-  component library.
+- **No external Figma component library.** The template **vendors a tiny set** (`Button`, `Input`) in `src/ui/components/`, styled with `--figma-color-*` variables, which doubles as the seed for the future React-Aria component library. The original reasons have shifted since (§7.1), but the choice stands while PropsKit's path to classic plugins is unsettled.
 - Theming uses `themeColors: true` + the `--figma-color-*` variables for automatic
   light/dark/FigJam theming.
 
 ---
+
+### 7.1 Ecosystem check (November 2026)
+
+Rechecked after Config 2026, against `@figma/plugin-typings` 1.128 to 1.142, Figma's docs, and its npm scope and GitHub org.
+
+**UI libraries.** Figma has one, but not yet for classic plugins:
+
+- **PropsKit** shipped with generative plugins at Config 2026: `fig-*` web components that [can only be used with generative plugins](https://help.figma.com/hc/en-us/articles/41306719221143-PropsKit-component-playground). There's no npm package, and `UIAPI` and `ShowUIOptions` are unchanged in the typings. In July 2026 [Figma staff said](https://forum.figma.com/ask-the-community-7/will-classic-plugins-be-able-to-use-propkit-and-the-new-generative-plugin-apis-55286) it's planned for classic plugins "in the coming months", and that existing plugin code will be uploadable to the hosted workflow later this year. Neither had shipped at this check.
+- **`figma-kit`**, the original pick from §7, is no longer a stub. It's in active beta (`1.0.0-beta.44`) under the `beta` tag, though `latest` is still `0.0.0`: React components on Base UI, MIT licensed, typed, peering on React 18 or 19. Verified in this pipeline: `Button` and `Input` replaced the vendored pair with no type errors under the strict flags, and input values reached the bridge. Against adopting it now: it warns of breaking changes, has no written docs, and the UI grows from 233 KB to 635 KB.
+- **[FigUI3](https://github.com/rogie/figui3)** comes from PropsKit's author ([Rogie King built PropsKit](https://www.figma.com/blog/how-we-built-generative-plugins-and-shaders/)), uses the same `fig-*` element names, and its own `propskit.md` builds on it. Whether Figma's hosted runtime uses it directly isn't documented. It also works here: elements register, and `onChange` reaches the bridge. Against adopting it: the `fig-editor` and `fig-lab` parts are PolyForm Shield, the UI grows to 830 KB, and it ships no type declarations.
+
+**Automated testing.** No official improvement:
+
+- The typings add no test API, the plugin updates through Update 141 mention none, and there is still no headless runtime. A [September 2026 forum thread](https://forum.figma.com/ask-the-community-7/automatically-open-a-plugin-or-auto-load-plugin-57978) confirms plugins can't be started automatically; staff passed the request to the Plugin API team with no timeline.
+- **[Plugma](https://github.com/gavinmcfarland/plugma)** has the most complete community runner, running tests inside real Figma over a websocket. It was passed over because it starts plugins by scripting the macOS menu bar, so it can't run on Linux CI, it marks its Vitest integration experimental, and it peers on Vite 7 where this template is on Vite 8.
+- `figma-api-stub` hasn't been updated since 2024. The working pattern is a hand-rolled fake through `vi.stubGlobal`, which is what `code.spec.ts` uses.
+- `@figma/eslint-plugin-figma-plugins` is an official linter for deprecated API use, but it needs ESLint and typescript-eslint, which this toolchain replaces.
 
 ## 8. Project structure (as built)
 
@@ -367,6 +375,8 @@ src/
     disposable.ts        # Subscription + installDisposeShim
   __tests__/
     contract.spec.ts     # 11 tests over a fake Channel pair (reply, errors, events, stale-run guard)
+  main/__tests__/
+    code.spec.ts         # 5 tests of the sandbox entry over a fake figma global
 figma.manifest.ts        # single typed manifest source
 scripts/
   manifest.mjs           # imports figma.manifest.ts → dist/manifest.json
@@ -414,7 +424,7 @@ tracked while local agent state stays ignored.
 | #   | Decision            | Choice                                                                         |
 | --- | ------------------- | ------------------------------------------------------------------------------ |
 | 1   | UI stack            | React 19 + Vite, single-file inlined                                           |
-| 2   | UI components       | **Vendor a tiny local set** (figma-kit is an empty stub; others abandoned)     |
+| 2   | UI components       | **Vendor a tiny local set** (see §7 and §7.1)                                  |
 | 3   | Build tool          | Two-pass Vite via `vp run build`; dropped tsdown/`vp pack`/dts                 |
 | 4   | npm scaffolding     | Stripped (`exports`, `publishConfig`, `files`, `sideEffects`, OIDC, Bumpy)     |
 | 5   | CI/CD               | Check + test + build + zip GitHub Release artifact; manual Community publish   |
@@ -430,11 +440,9 @@ tracked while local agent state stays ignored.
 
 ## 12. Verified outcomes
 
-- `vp install` succeeds; deps are at the latest **non-quarantined** versions
-  (`@figma/plugin-typings` 1.128.0 and `@vitest/coverage-v8` 4.1.8 stepped down from
-  quarantined latests; `vite: "catalog:"` added so `@vitejs/plugin-react` resolves Vite).
+- `vp install` succeeds; deps are at the latest **non-quarantined** versions (`@vitejs/plugin-react` 6.1.2 stepped down from a quarantined 6.2.1; `vite: "catalog:"` added so `@vitejs/plugin-react` resolves Vite).
 - `vp check` → **0 errors, 0 warnings**, all files formatted.
-- `vp test` → **11/11 passing** (the IPC contract, including the stale-run guard).
+- `vp test` → **16/16 passing** (the IPC contract, including the stale-run guard, and the sandbox entry).
 - `vp run build` → emits `dist/{code.js, index.html, manifest.json}`; `code.js` is a
   proper IIFE, `index.html` is fully self-contained (no external `src`/`href`), the
   manifest has all required fields with resolving paths. Re-runs hit 100% task cache.
@@ -449,6 +457,6 @@ the plugin, and publish from there.
 
 - Extract the IPC bridge (`src/ipc/`) into a standalone, reusable type-safe IPC library.
 - Build the React-Aria-based Figma UI component library (the vendored
-  `src/ui/components/` is the seed).
+  `src/ui/components/` is the seed), or drop that plan if PropsKit reaches classic plugins (§7.1).
 - Reconcile the `@saeris/configs` `promise-function-async` / `require-await` conflict
   upstream so the `mergeLint` override (§6.5) can be removed.

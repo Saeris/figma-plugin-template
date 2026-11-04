@@ -7,7 +7,10 @@
     // lib keeps `Symbol.dispose` typed for the disposable; the build downlevels
     // the emitted code.js to the sandbox target.
     "lib": ["ESNext"],
-    "types": ["@figma/plugin-typings"]
+    "types": ["@figma/plugin-typings"],
+    // Stricter than the shared base. New code can adopt these from day one.
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true
   },
   // Main bundles the environment-agnostic IPC core + its own channel, but NOT the
   // UI-only modules (react.ts, channel.ui.ts) — those reference `window`/react and

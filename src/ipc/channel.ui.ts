@@ -25,7 +25,7 @@ export const uiChannel = (): Channel => ({
         data !== null &&
         "pluginMessage" in data
       ) {
-        listener((data as { pluginMessage: unknown }).pluginMessage);
+        listener(data.pluginMessage);
       }
     };
     window.addEventListener("message", handler);
