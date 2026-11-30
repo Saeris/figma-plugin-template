@@ -28,6 +28,7 @@ bridge.handle("createRectangles", ({ count }) => {
     const rect = figma.createRectangle();
     rect.x = i * 150;
     rect.fills = [{ type: "SOLID", color: { r: 1, g: 0.5, b: 0 } }];
+    // oxlint-disable-next-line unicorn/prefer-dom-node-append -- Figma's `PageNode` is not a DOM node and has no `append()`
     figma.currentPage.appendChild(rect);
     nodes.push(rect);
   }

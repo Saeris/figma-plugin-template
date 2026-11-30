@@ -7,7 +7,7 @@
 
 import { mainBridgeOver, type MainBridge } from "./bridge.js";
 import { toSubscription, type Subscription } from "./disposable.js";
-import type { Channel, Envelope } from "./transport.js";
+import type { Channel } from "./transport.js";
 
 /** The slice of `figma.ui` the main channel needs. */
 export interface FigmaUiLike {

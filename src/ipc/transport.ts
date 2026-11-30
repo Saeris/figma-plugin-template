@@ -123,8 +123,10 @@ export const createTransport = (channel: Channel): Transport => {
         const listeners = eventListeners.get(envelope.name);
         if (!listeners) return;
         for (const listener of listeners) listener(envelope.payload);
-        return;
+        break;
       }
+      default:
+      // `isEnvelope` only checks that `kind` is a string; ignore unknown kinds.
     }
   });
 
