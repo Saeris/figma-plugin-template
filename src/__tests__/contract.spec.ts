@@ -165,13 +165,15 @@ describe("asyncSignal stale-run guard", () => {
   });
 
   it("captures errors into the signal without rejecting", async () => {
-    const sig = asyncSignal(async () => Promise.reject(new Error("boom")));
+    const sig = asyncSignal(async () => {
+      throw new Error("boom");
+    });
     await vi.waitFor(() => expect(sig.get().loading).toBe(false));
     expect((sig.get().error as Error).message).toBe("boom");
   });
 
   it("notifies subscribers when the resource settles", async () => {
-    const sig = asyncSignal(async () => Promise.resolve(42));
+    const sig = asyncSignal(async () => 42);
     const seen: (number | undefined)[] = [];
     using _off = subscribe(sig, (state) => seen.push(state.data));
     await vi.waitFor(() => expect(sig.get().data).toBe(42));
