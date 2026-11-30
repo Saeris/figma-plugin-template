@@ -20,6 +20,26 @@ import { mainBridgeOver, uiBridgeOver } from "../ipc/bridge.js";
 import { asyncSignal, eventSignal, subscribe } from "../ipc/signals.js";
 import type { Channel, Envelope } from "../ipc/transport.js";
 
+const deliver = (to: Set<(e: Envelope) => void>, e: Envelope): void => {
+  // Defer so the round-trip is genuinely async, matching postMessage semantics.
+  queueMicrotask(() => {
+    for (const listener of to) listener(e);
+  });
+};
+
+const make = (
+  own: Set<(e: Envelope) => void>,
+  other: Set<(e: Envelope) => void>
+): Channel => ({
+  post: (envelope) => deliver(other, envelope),
+  subscribe: (listener) => {
+    own.add(listener);
+    return Object.assign(() => own.delete(listener), {
+      [Symbol.dispose]: () => own.delete(listener)
+    });
+  }
+});
+
 /**
  * A connected pair of in-memory {@link Channel}s. Posting on one delivers
  * (asynchronously, like a real `postMessage`) to the other's subscribers.
@@ -27,24 +47,6 @@ import type { Channel, Envelope } from "../ipc/transport.js";
 const channelPair = (): [Channel, Channel] => {
   const aListeners = new Set<(e: Envelope) => void>();
   const bListeners = new Set<(e: Envelope) => void>();
-  const deliver = (to: Set<(e: Envelope) => void>, e: Envelope): void => {
-    // Defer so the round-trip is genuinely async, matching postMessage semantics.
-    queueMicrotask(() => {
-      for (const listener of to) listener(e);
-    });
-  };
-  const make = (
-    own: Set<(e: Envelope) => void>,
-    other: Set<(e: Envelope) => void>
-  ): Channel => ({
-    post: (envelope) => deliver(other, envelope),
-    subscribe: (listener) => {
-      own.add(listener);
-      return Object.assign(() => own.delete(listener), {
-        [Symbol.dispose]: () => own.delete(listener)
-      });
-    }
-  });
   return [make(aListeners, bListeners), make(bListeners, aListeners)];
 };
 
@@ -123,7 +125,9 @@ describe("bridge emit/on", () => {
     off();
     main.emit("selectionChanged", { count: 2 });
     // give any erroneous delivery a chance to land before asserting absence
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 10);
+    });
     expect(received).toEqual([1]);
   });
 });
@@ -146,7 +150,9 @@ describe("asyncSignal stale-run guard", () => {
     // property that makes "mutate, then reload" safe.
     const deferreds: ((value: number) => void)[] = [];
     const read = async (): Promise<number> =>
-      new Promise<number>((resolve) => deferreds.push(resolve));
+      new Promise<number>((resolve) => {
+        deferreds.push(resolve);
+      });
 
     const sig = asyncSignal(read); // run #1 starts on creation
     await vi.waitFor(() => expect(deferreds).toHaveLength(1));
@@ -175,6 +181,7 @@ describe("asyncSignal stale-run guard", () => {
   it("notifies subscribers when the resource settles", async () => {
     const sig = asyncSignal(async () => 42);
     const seen: (number | undefined)[] = [];
+    // oxlint-disable-next-line no-unused-vars -- a `using` binding is consumed by its disposal at scope end
     using _off = subscribe(sig, (state) => seen.push(state.data));
     await vi.waitFor(() => expect(sig.get().data).toBe(42));
     await vi.waitFor(() => expect(seen).toContain(42));
