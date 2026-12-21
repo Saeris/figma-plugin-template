@@ -128,7 +128,7 @@ export const mainBridgeOver = (channel: Channel): MainBridge => {
   });
 
   return {
-    handle: (name, handler) => {
+    handle: (name, handler): Subscription => {
       handlers.set(name, handler);
       return toSubscription(() => {
         if (handlers.get(name) === handler) handlers.delete(name);
