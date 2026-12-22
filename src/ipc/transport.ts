@@ -141,14 +141,15 @@ export const createTransport = (channel: Channel): Transport => {
 
   return {
     request,
-    respond: (handler) => {
+    respond: (handler): Subscription => {
       responder = handler;
       return toSubscription(() => {
         if (responder === handler) responder = undefined;
       });
     },
-    emit: (name, payload) => channel.post({ kind: "event", name, payload }),
-    onEvent: (name, listener) => {
+    emit: (name, payload): void =>
+      channel.post({ kind: "event", name, payload }),
+    onEvent: (name, listener): Subscription => {
       let set = eventListeners.get(name);
       if (!set) {
         set = new Set();

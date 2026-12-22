@@ -181,7 +181,6 @@ describe("asyncSignal stale-run guard", () => {
   it("notifies subscribers when the resource settles", async () => {
     const sig = asyncSignal(async () => 42);
     const seen: (number | undefined)[] = [];
-    // oxlint-disable-next-line no-unused-vars -- a `using` binding is consumed by its disposal at scope end
     using _off = subscribe(sig, (state) => seen.push(state.data));
     await vi.waitFor(() => expect(sig.get().data).toBe(42));
     await vi.waitFor(() => expect(seen).toContain(42));
